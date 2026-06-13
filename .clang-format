@@ -1,0 +1,5 @@
+---
+# Google C++ style, widened to 120 columns.
+# See: https://clang.llvm.org/docs/ClangFormatStyleOptions.html
+BasedOnStyle: Google
+ColumnLimit: 120

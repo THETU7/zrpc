@@ -1,0 +1,37 @@
+---
+# clang-tidy configuration for the zrpc project.
+# Curated check set: keep high-value diagnostics, silence noisy/style-only ones
+# that conflict with the Google style we already enforce via .clang-format.
+Checks: >
+  -*,
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  cppcoreguidelines-*,
+  google-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-avoid-non-const-global-variables,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -google-readability-todo,
+  -google-runtime-references,
+  -misc-no-recycle,
+  -misc-use-internal-linkage,
+  -modernize-use-trailing-return-type,
+  -readability-function-cognitive-complexity,
+  -readability-identifier-length,
+  -readability-identifier-naming,
+  -readability-magic-numbers,
+  -readability-named-parameter,
+CheckOptions:
+  - key:   readability-function-cognitive-complexity.Threshold
+    value: '25'
+WarningsAsErrors: ''
+HeaderFilterRegex: '.*/zrpc/.*'
+FormatStyle: google

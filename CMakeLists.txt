@@ -1,0 +1,92 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(zrpc
+  VERSION 0.1.0
+  DESCRIPTION "Rational Polynomial Coefficient (RPC) tools for satellite imagery"
+  LANGUAGES CXX
+)
+
+# ---------------------------------------------------------------------------
+# Global settings
+# ---------------------------------------------------------------------------
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Export compile_commands.json so clangd and clang-tidy can find build flags.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Default to a release build for single-config generators.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+  set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS
+    Debug Release RelWithDebInfo MinSizeRel)
+endif()
+
+# ---------------------------------------------------------------------------
+# Options
+# ---------------------------------------------------------------------------
+option(ZRPC_BUILD_TESTS        "Build the zrpc unit tests"                        ON)
+option(ZRPC_BUILD_TOOLS        "Build the zrpc command line tools"                ON)
+option(ZRPC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors"                OFF)
+option(ZRPC_ENABLE_CLANG_TIDY  "Run clang-tidy on every compiled source"          OFF)
+option(ZRPC_ENABLE_SANITIZERS  "Enable address & undefined-behavior sanitizers"   OFF)
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(CompilerWarnings)
+include(StaticAnalyzers)
+include(Sanitizers)
+
+# ---------------------------------------------------------------------------
+# Third-party dependencies
+# ---------------------------------------------------------------------------
+find_package(GDAL REQUIRED)
+find_package(OpenCV REQUIRED)
+
+message(STATUS "zrpc: GDAL ${GDAL_VERSION}, OpenCV ${OpenCV_VERSION}")
+
+# Wire clang-tidy into the compile step (opt-in via ZRPC_ENABLE_CLANG_TIDY or the
+# `tidy` preset). Must be called before targets are defined.
+zrpc_setup_clang_tidy()
+
+# ---------------------------------------------------------------------------
+# Core library
+# ---------------------------------------------------------------------------
+add_library(zrpc src/version.cpp)
+add_library(zrpc::zrpc ALIAS zrpc)
+
+target_include_directories(zrpc
+  PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+)
+
+# GDAL and OpenCV are project-level dependencies (used by the RPC IO layer and
+# command line tools that will wrap GDALCreateRPCTransformer). Linking them now
+# verifies the toolchain wiring and keeps them ready for use.
+target_link_libraries(zrpc PRIVATE GDAL::GDAL ${OpenCV_LIBS})
+
+# Expose the project version (from project() VERSION) to sources and consumers.
+target_compile_definitions(zrpc PUBLIC ZRPC_VERSION="${PROJECT_VERSION}")
+
+zrpc_set_project_warnings(zrpc)
+zrpc_enable_sanitizers(zrpc)
+
+# ---------------------------------------------------------------------------
+# Subdirectories
+# ---------------------------------------------------------------------------
+if(ZRPC_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()
+
+if(ZRPC_BUILD_TOOLS)
+  add_subdirectory(tools)
+endif()
+
+# A standalone `tidy` target that runs clang-tidy over the library sources
+# using the generated compile_commands.json (works from any preset).
+zrpc_add_tidy_target(zrpc)
