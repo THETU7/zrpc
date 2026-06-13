@@ -45,8 +45,9 @@ include(Sanitizers)
 # ---------------------------------------------------------------------------
 find_package(GDAL REQUIRED)
 find_package(OpenCV REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
-message(STATUS "zrpc: GDAL ${GDAL_VERSION}, OpenCV ${OpenCV_VERSION}")
+message(STATUS "zrpc: GDAL ${GDAL_VERSION}, OpenCV ${OpenCV_VERSION}, nlohmann_json ${nlohmann_json_VERSION}")
 
 # Wire clang-tidy into the compile step (opt-in via ZRPC_ENABLE_CLANG_TIDY or the
 # `tidy` preset). Must be called before targets are defined.
@@ -60,6 +61,7 @@ add_library(zrpc
   src/crs.cpp
   src/coord_transform.cpp
   src/rpc.cpp
+  src/heightmap.cpp
 )
 add_library(zrpc::zrpc ALIAS zrpc)
 
@@ -72,7 +74,11 @@ target_include_directories(zrpc
 # GDAL and OpenCV are implementation-only dependencies: the public zrpc headers
 # expose none of their types (PIMPL), so they link PRIVATE. GDAL's include dir
 # is added SYSTEM/PRIVATE so consumers of zrpc never see GDAL headers.
-target_link_libraries(zrpc PRIVATE GDAL::GDAL ${OpenCV_LIBS})
+# nlohmann_json is PUBLIC: include/zrpc/json.h is a public header that exposes
+# nlohmann::json, so consumers of that header must see the include path.
+target_link_libraries(zrpc
+  PUBLIC nlohmann_json::nlohmann_json
+  PRIVATE GDAL::GDAL ${OpenCV_LIBS})
 
 get_target_property(_gdal_iface_inc GDAL::GDAL INTERFACE_INCLUDE_DIRECTORIES)
 if(_gdal_iface_inc)
