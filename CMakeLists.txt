@@ -55,7 +55,12 @@ zrpc_setup_clang_tidy()
 # ---------------------------------------------------------------------------
 # Core library
 # ---------------------------------------------------------------------------
-add_library(zrpc src/version.cpp)
+add_library(zrpc
+  src/version.cpp
+  src/crs.cpp
+  src/coord_transform.cpp
+  src/rpc.cpp
+)
 add_library(zrpc::zrpc ALIAS zrpc)
 
 target_include_directories(zrpc
@@ -64,10 +69,15 @@ target_include_directories(zrpc
     $<INSTALL_INTERFACE:include>
 )
 
-# GDAL and OpenCV are project-level dependencies (used by the RPC IO layer and
-# command line tools that will wrap GDALCreateRPCTransformer). Linking them now
-# verifies the toolchain wiring and keeps them ready for use.
+# GDAL and OpenCV are implementation-only dependencies: the public zrpc headers
+# expose none of their types (PIMPL), so they link PRIVATE. GDAL's include dir
+# is added SYSTEM/PRIVATE so consumers of zrpc never see GDAL headers.
 target_link_libraries(zrpc PRIVATE GDAL::GDAL ${OpenCV_LIBS})
+
+get_target_property(_gdal_iface_inc GDAL::GDAL INTERFACE_INCLUDE_DIRECTORIES)
+if(_gdal_iface_inc)
+  target_include_directories(zrpc SYSTEM PRIVATE ${_gdal_iface_inc})
+endif()
 
 # Expose the project version (from project() VERSION) to sources and consumers.
 target_compile_definitions(zrpc PUBLIC ZRPC_VERSION="${PROJECT_VERSION}")

@@ -11,8 +11,10 @@ RPC 模型在隐藏相机内/外方位元素的情况下，支持地理坐标 `(
 
 - <http://geotiff.maptools.org/rpc_prop.html>
 
-**当前状态**：仓库仅含项目框架（构建系统、依赖接入、风格与静态检查、测试/工具骨架），
-尚无 RPC 业务代码。新增 RPC 功能时遵循下方“核心约束”。
+**当前状态**：框架 + 第一批业务能力已就绪——基于 GDAL 的 **RPC 正逆变换**、**坐标系转换**
+（`OGRCoordinateTransformation`）的 RAII 封装，以及**统一的坐标系创建 API**（`KnownCrs` 枚举 /
+`Epsg` 强类型 / WKT 字符串三重重载工厂），均通过 **PIMPL** 将 GDAL 完全隐藏于公共头之外。
+后续新增功能遵循下方“核心约束”。
 
 ## 2. 技术栈与环境
 
@@ -27,36 +29,7 @@ RPC 模型在隐藏相机内/外方位元素的情况下，支持地理坐标 `(
 
 依赖通过 `find_package` 以 config 模式接入；GTest 用系统安装，**不要**引入 FetchContent。
 
-## 3. ⚠️ 核心约束（务必遵守）
-
-**RPC 的正逆变换必须基于 GDAL 已封装的 API 实现，禁止手写多项式求值 / 求逆。**
-
-相关 GDAL API（外部用户视角，均为 `*V2` 的宏别名，见 `gdal.h` / `gdal_alg.h`）：
-
-```c
-// 1) RPC 系数与归一化参数容器（= GDALRPCInfoV2，由 GDALRPCCoefficientTag / "RPC" 元数据域填充）
-GDALRPCInfo info;   // #define GDALRPCInfo GDALRPCInfoV2
-
-// 2) 创建转换器（= GDALCreateRPCTransformerV2）
-//    bReversed: 方向；dfPixErrThreshold: 像素收敛阈值；papszOptions: 选项（如 RPC_HEIGHT）
-void* tr = GDALCreateRPCTransformer(&info, bReversed, dfPixErrThreshold, papszOptions);
-
-// 3) 批量变换（原地改写 x/y/z 数组，成功与否写入 panSuccess）
-int ok = GDALRPCTransform(tr, bDstToSrc, nPointCount, x, y, z, panSuccess);
-
-// 4) 释放
-GDALDestroyRPCTransformer(tr);
-```
-
-要点：
-
-- GDAL 头注释明确：RPC 转换器 “src is pixel/line/elev, dst is long/lat/elev”。**方向由
-  `bReversed`（创建时）与 `bDstToSrc`（调用时）共同决定**，语义容易混淆，**必须用往返
-  测试（round-trip）验证方向，不要凭记忆下结论。**
-- 项目自身只做薄封装（RAII 管理转换器、批量/单点便捷接口、错误处理、可选的高度/DEM 注入）。
-- 不要重新实现 20 项三次有理多项式，不要自写牛顿迭代求逆。
-
-## 4. 常用命令
+## 3. 常用命令
 
 ```bash
 # 构建（默认 Release + Ninja）
@@ -86,7 +59,7 @@ cmake --preset sanitize     # Debug + ASan/UBSan
 可选开关：`-DZRPC_WARNINGS_AS_ERRORS=ON`（告警视作错误）。
 跳过子项：`-DZRPC_BUILD_TESTS=OFF` / `-DZRPC_BUILD_TOOLS=OFF`。
 
-## 5. 代码规范
+## 4. 代码规范
 
 - **格式**：clang-format 已配置为 Google 风格 + 120 列（见 [.clang-format](.clang-format)）。
   提交前务必跑 `clang-format -i`。
@@ -97,7 +70,7 @@ cmake --preset sanitize     # Debug + ASan/UBSan
 - **命名**：沿用 Google 风格惯例——函数/类 `PascalCase`、变量 `snake_case`、常量 `kPascalCase`。
 - **C++ 头**：项目公共头放 `include/zrpc/`，源文件中用 `#include "zrpc/xxx.h"`。
 
-## 6. 目录与新增代码位置
+## 5. 目录与新增代码位置
 
 ```
 include/zrpc/   公共头（库对外 API）
@@ -110,7 +83,7 @@ cmake/          公共 CMake 模块（编译告警 / clang-tidy / sanitizer）
 新增库源后，记得：① 加入 `add_library(zrpc ...)`；② 如需被 `tidy` 目标覆盖，它已自动包含
 `zrpc` 的 SOURCES。新增的头/源都会被第 4 节的 `find ... clang-format` 命令覆盖。
 
-## 7. 完成定义（Definition of Done）
+## 6. 完成定义（Definition of Done）
 
 改动自认为完成前，**必须**依次跑通且全绿：
 
@@ -121,7 +94,7 @@ cmake/          公共 CMake 模块（编译告警 / clang-tidy / sanitizer）
 
 不要在未验证的情况下声称“已完成”。
 
-## 8. 其他注意
+## 7. 其他注意
 
 - 不要擅自重写或扩大本框架（如引入 RPC 手写实现、更换依赖管理方式）；按需增量推进。
 - `compile_commands.json` 通过根目录软链指向 `build/default/`，供 clangd / clang-tidy 使用；

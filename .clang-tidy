@@ -2,6 +2,14 @@
 # clang-tidy configuration for the zrpc project.
 # Curated check set: keep high-value diagnostics, silence noisy/style-only ones
 # that conflict with the Google style we already enforce via .clang-format.
+#
+# Project-specific exclusions:
+#  * cppcoreguidelines-pro-bounds-avoid-unchecked-container-access — flags every
+#    std::array/vector/string operator[], inconsistent with the relaxed pro-bounds
+#    set below (RPC coefficient indexing, coordinate arrays).
+#  * misc-include-cleaner — GDAL's macro-heavy, transitively-overlapping headers
+#    (OGRERR_NONE etc.) yield unsatisfiable/contradictory advice; symbols resolve
+#    transitively through ogr_spatialref.h in practice.
 Checks: >
   -*,
   bugprone-*,
@@ -19,8 +27,10 @@ Checks: >
   -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
   -cppcoreguidelines-pro-bounds-constant-array-index,
   -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
   -google-readability-todo,
   -google-runtime-references,
+  -misc-include-cleaner,
   -misc-no-recycle,
   -misc-use-internal-linkage,
   -modernize-use-trailing-return-type,
