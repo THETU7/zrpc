@@ -24,3 +24,14 @@ target_link_libraries(zrpc_heightmap_tests PRIVATE zrpc::zrpc ${OpenCV_LIBS} GTe
 zrpc_set_project_warnings(zrpc_heightmap_tests)
 
 gtest_discover_tests(zrpc_heightmap_tests)
+
+# The DSM fusion test shares the heightmap synthetic-data helpers and likewise
+# links OpenCV directly for raster I/O.
+add_executable(zrpc_dsm_tests
+  test_dsm.cpp
+)
+target_link_libraries(zrpc_dsm_tests PRIVATE zrpc::zrpc ${OpenCV_LIBS} GTest::gtest_main)
+
+zrpc_set_project_warnings(zrpc_dsm_tests)
+
+gtest_discover_tests(zrpc_dsm_tests)

@@ -5,44 +5,13 @@
 #include <opencv2/imgcodecs.hpp>
 #include <vector>
 
+#include "test_heightmap_helpers.h"  // zrpc::test::MakeAffineInfo, WriteFlatHeightmap
 #include "zrpc/heightmap.h"
-#include "zrpc/rpc.h"
 
 namespace {
 
-// An exactly affine RPC (see tests/test_rpc.cpp), parametrized by image offset
-// so two different views of the same ground can be constructed:
-//   col = lon + samp_off + 1.5   (the 1.5 is GDAL's pixel-center convention)
-//   row = lat + line_off + 1.5
-// Altitude passes through unchanged, so ImageToGround(col, row, alt) yields the
-// ground point (lon, lat, alt) directly -- ideal for a closed-form fusion test.
-zrpc::RpcInfo MakeAffineInfo(double samp_off, double line_off) {
-  zrpc::RpcInfo info;
-  info.line_off = line_off;
-  info.samp_off = samp_off;
-  info.line_scale = 1.0;
-  info.samp_scale = 1.0;
-  info.lat_off = 0.0;
-  info.long_off = 0.0;
-  info.height_off = 0.0;
-  info.lat_scale = 1.0;
-  info.long_scale = 1.0;
-  info.height_scale = 1.0;
-  info.line_num_coef[0] = 1.0;  // constant
-  info.line_num_coef[2] = 1.0;  // P (lat) term -> line_num = 1 + lat
-  info.line_den_coef[0] = 1.0;
-  info.samp_num_coef[0] = 1.0;  // constant
-  info.samp_num_coef[1] = 1.0;  // L (lon) term -> samp_num = 1 + lon
-  info.samp_den_coef[0] = 1.0;
-  return info;
-}
-
-// Write a flat float32 TIFF filled with `height` and return its path.
-std::filesystem::path WriteFlatHeightmap(const std::filesystem::path& path, float height) {
-  const cv::Mat raster(12, 12, CV_32FC1, cv::Scalar(height));
-  EXPECT_TRUE(cv::imwrite(path.string(), raster));
-  return path;
-}
+using zrpc::test::MakeAffineInfo;
+using zrpc::test::WriteFlatHeightmap;
 
 zrpc::HeightmapFusion MakeFusion(const std::vector<float>& heights, double max_height_error_m) {
   const auto tmp = std::filesystem::temp_directory_path();

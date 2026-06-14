@@ -63,6 +63,7 @@ add_library(zrpc
   src/coord_transform.cpp
   src/rpc.cpp
   src/heightmap.cpp
+  src/dsm.cpp
 )
 add_library(zrpc::zrpc ALIAS zrpc)
 

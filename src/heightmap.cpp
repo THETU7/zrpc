@@ -1,5 +1,7 @@
 #include "zrpc/heightmap.h"
 
+#include "raster_util.h"  // detail::IsValidHeight, detail::Median
+
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -16,27 +18,10 @@
 namespace zrpc {
 namespace {
 
-// True for NaN heights or the configured no-data sentinel.
-bool IsValidHeight(float h, double no_data_value) noexcept {
-  if (std::isnan(h)) {
-    return false;
-  }
-  return std::fabs(static_cast<double>(h) - no_data_value) > 1e-3;
-}
-
-// Median of a mutable sequence (even-length averages the two middle values).
-double Median(std::vector<double>& values) {
-  if (values.empty()) {
-    return 0.0;
-  }
-  const auto mid = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
-  std::nth_element(values.begin(), mid, values.end());
-  if (values.size() % 2 == 0) {
-    const auto lower_max = std::max_element(values.begin(), mid);
-    return (*lower_max + *mid) / 2.0;
-  }
-  return *mid;
-}
+// Raster helpers (IsValidHeight, Median) live in src/raster_util.h and are
+// reused by src/dsm.cpp; expose them unqualified in this TU.
+using zrpc::detail::IsValidHeight;
+using zrpc::detail::Median;
 
 // Median of one axis (0/1/2) across a set of 3D Eigen points.
 double MedianComponent(const std::vector<Eigen::Vector3d>& points, Eigen::Index axis) {
