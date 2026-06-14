@@ -38,6 +38,16 @@ double Median(std::vector<double>& values) {
   return *mid;
 }
 
+// Median of one axis (0/1/2) across a set of 3D Eigen points.
+double MedianComponent(const std::vector<Eigen::Vector3d>& points, Eigen::Index axis) {
+  std::vector<double> values;
+  values.reserve(points.size());
+  for (const auto& point : points) {
+    values.push_back(point[axis]);
+  }
+  return Median(values);
+}
+
 // Geographic bounding box taken from the RPC validity region.
 struct GeoBBox {
   double min_lon = 0.0;
@@ -89,12 +99,14 @@ void WriteFusedPointsPly(const std::filesystem::path& path, const std::vector<Fu
        << "end_header\n";
   file << std::setprecision(10);
   for (const auto& point : points) {
-    file << point.lon << ' ' << point.lat << ' ' << point.alt << '\n';
+    file << point.position.x() << ' ' << point.position.y() << ' ' << point.position.z() << '\n';
   }
 }
 
 struct HeightmapFusion::Impl {
   HeightmapFusionOptions options;
+  // max_reproj_error_px squared; <=0 disables the round-trip reproj check.
+  double max_squared_reproj_error = 0.0;
   std::vector<cv::Mat> heightmaps;   // CV_32FC1, indexed by entry
   std::vector<RpcTransformer> rpcs;  // indexed by entry
   std::vector<bool> valid;           // per-entry load/transform ok
@@ -105,6 +117,8 @@ struct HeightmapFusion::Impl {
 HeightmapFusion::HeightmapFusion(HeightmapFusionOptions options, std::vector<HeightmapEntry> entries)
     : impl_(std::make_unique<Impl>()) {
   impl_->options = options;
+  impl_->max_squared_reproj_error =
+      options.max_reproj_error_px > 0.0 ? options.max_reproj_error_px * options.max_reproj_error_px : -1.0;
   const int n = static_cast<int>(entries.size());
   impl_->heightmaps.reserve(n);
   impl_->rpcs.reserve(n);
@@ -184,17 +198,13 @@ std::vector<FusedPoint> HeightmapFusion::Run() {
         }
 
         GroundPoint ref;
-        if (!rpc.ImageToGround(ImagePoint{.col = static_cast<double>(col), .row = static_cast<double>(row)}, h1, ref)) {
+        if (!rpc.ImageToGround(ImagePoint(static_cast<double>(col), static_cast<double>(row)), h1, ref)) {
           continue;
         }
 
-        std::vector<double> lons;
-        std::vector<double> lats;
-        std::vector<double> alts;
+        std::vector<Eigen::Vector3d> contributors;
         std::unordered_set<int> visibility;
-        lons.push_back(ref.lon);
-        lats.push_back(ref.lat);
-        alts.push_back(ref.alt);
+        contributors.push_back(ref);
         visibility.insert(i);
 
         for (const int j : impl_->overlapping[i]) {
@@ -202,8 +212,8 @@ std::vector<FusedPoint> HeightmapFusion::Run() {
           if (!impl_->rpcs[j].GroundToImage(ref, proj)) {
             continue;
           }
-          const int c2 = static_cast<int>(std::round(proj.col));
-          const int r2 = static_cast<int>(std::round(proj.row));
+          const int c2 = static_cast<int>(std::round(proj.x()));
+          const int r2 = static_cast<int>(std::round(proj.y()));
           const cv::Mat& other = impl_->heightmaps[j];
           if (c2 < 0 || r2 < 0 || c2 >= other.cols || r2 >= other.rows) {
             continue;
@@ -216,34 +226,46 @@ std::vector<FusedPoint> HeightmapFusion::Run() {
           if (!IsValidHeight(h2, impl_->options.no_data_value)) {
             continue;
           }
-          if (std::fabs(static_cast<double>(h2) - ref.alt) > impl_->options.max_height_error_m) {
+          if (std::fabs(static_cast<double>(h2) - ref.z()) > impl_->options.max_height_error_m) {
             continue;
           }
 
           GroundPoint agree;
-          if (!impl_->rpcs[j].ImageToGround(ImagePoint{.col = static_cast<double>(c2), .row = static_cast<double>(r2)},
-                                            h2, agree)) {
+          if (!impl_->rpcs[j].ImageToGround(ImagePoint(static_cast<double>(c2), static_cast<double>(r2)), h2, agree)) {
             continue;
           }
+
+          // Round-trip reprojection: project the overlap's 3D estimate back into
+          // the reference view; it must land within max_reproj_error_px of the
+          // seed pixel. Catches geometric drift the height check misses.
+          if (impl_->max_squared_reproj_error > 0.0) {
+            ImagePoint back_proj;
+            if (!rpc.GroundToImage(agree, back_proj)) {
+              continue;
+            }
+            const double dcol = back_proj.x() - static_cast<double>(col);
+            const double drow = back_proj.y() - static_cast<double>(row);
+            if ((dcol * dcol) + (drow * drow) > impl_->max_squared_reproj_error) {
+              continue;
+            }
+          }
+
           other_mask.at<uint8_t>(r2, c2) = 1;
 
-          lons.push_back(agree.lon);
-          lats.push_back(agree.lat);
-          alts.push_back(agree.alt);
+          contributors.push_back(agree);
           visibility.insert(j);
 
-          if (std::cmp_greater_equal(lons.size(), static_cast<size_t>(impl_->options.max_num_pixels))) {
+          if (std::cmp_greater_equal(contributors.size(), static_cast<size_t>(impl_->options.max_num_pixels))) {
             break;
           }
         }
 
         mask.at<uint8_t>(row, col) = 1;
 
-        if (std::cmp_greater_equal(lons.size(), static_cast<size_t>(impl_->options.min_num_pixels))) {
+        if (std::cmp_greater_equal(contributors.size(), static_cast<size_t>(impl_->options.min_num_pixels))) {
           FusedPoint point;
-          point.lon = Median(lons);
-          point.lat = Median(lats);
-          point.alt = Median(alts);
+          point.position = Eigen::Vector3d(MedianComponent(contributors, 0), MedianComponent(contributors, 1),
+                                           MedianComponent(contributors, 2));
           point.visibility.assign(visibility.begin(), visibility.end());
           std::ranges::sort(point.visibility);
           fused.push_back(std::move(point));

@@ -72,7 +72,7 @@ TEST(HeightmapFusion, ConsistentFlatGroundFuses) {
   const auto points = fusion.Run();
   ASSERT_FALSE(points.empty());
   for (const auto& point : points) {
-    EXPECT_NEAR(point.alt, 50.0, 1e-3);
+    EXPECT_NEAR(point.position.z(), 50.0, 1e-3);
     ASSERT_EQ(point.visibility.size(), 2U);
     EXPECT_EQ(point.visibility[0], 0);
     EXPECT_EQ(point.visibility[1], 1);
@@ -99,4 +99,41 @@ TEST(HeightmapFusion, ToleranceBoundaryFuses) {
   const auto points = fusion.Run();
   EXPECT_FALSE(points.empty());
   CleanupHeightmaps();
+}
+
+// Round-trip reprojection gate. View 1 carries a fractional sample offset
+// (105.4) so a reference point projects onto a subpixel location there; rounding
+// that to a pixel and back-projecting lands ~0.4 px off the seed in the
+// reference view (squared ~0.16) -- a drift the height check (flat at 50 in both
+// views) cannot see. The gate must keep agreement when the threshold is loose
+// (2 px) and drop it when tight (0.1 px).
+TEST(HeightmapFusion, RoundTripReprojGatesByThreshold) {
+  const auto tmp = std::filesystem::temp_directory_path();
+  std::vector<zrpc::HeightmapEntry> entries = {
+      {.heightmap_path = WriteFlatHeightmap(tmp / "zrpc_test_rep0.tif", 50.0F), .rpc = MakeAffineInfo(100.0, 200.0)},
+      {.heightmap_path = WriteFlatHeightmap(tmp / "zrpc_test_rep1.tif", 50.0F), .rpc = MakeAffineInfo(105.4, 200.0)},
+  };
+
+  // Loose threshold: ~0.16 px^2 drift passes, the two views fuse.
+  {
+    zrpc::HeightmapFusionOptions options;
+    options.max_height_error_m = 2.0;
+    options.max_reproj_error_px = 2.0;
+    zrpc::HeightmapFusion fusion(options, entries);
+    ASSERT_TRUE(fusion.IsValid());
+    EXPECT_FALSE(fusion.Run().empty());
+  }
+  // Tight threshold: the ~0.16 px^2 drift exceeds 0.1 px, view 1 never agrees,
+  // and no fused point is emitted.
+  {
+    zrpc::HeightmapFusionOptions options;
+    options.max_height_error_m = 2.0;
+    options.max_reproj_error_px = 0.1;
+    zrpc::HeightmapFusion fusion(options, entries);
+    ASSERT_TRUE(fusion.IsValid());
+    EXPECT_TRUE(fusion.Run().empty());
+  }
+
+  std::filesystem::remove(tmp / "zrpc_test_rep0.tif");
+  std::filesystem::remove(tmp / "zrpc_test_rep1.tif");
 }

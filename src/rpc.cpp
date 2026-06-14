@@ -94,14 +94,13 @@ bool RpcTransformer::GroundToImage(const GroundPoint& ground, ImagePoint& out) c
   if (!IsValid()) {
     return false;
   }
-  double x = ground.lon;
-  double y = ground.lat;
-  double z = ground.alt;
+  double x = ground.x();
+  double y = ground.y();
+  double z = ground.z();
   if (!DoTransform(impl_->handle.get(), kGroundToImage, x, y, z)) {
     return false;
   }
-  out.col = x;
-  out.row = y;
+  out = ImagePoint(x, y);
   return true;
 }
 
@@ -109,15 +108,13 @@ bool RpcTransformer::ImageToGround(const ImagePoint& image, double alt, GroundPo
   if (!IsValid()) {
     return false;
   }
-  double x = image.col;
-  double y = image.row;
+  double x = image.x();
+  double y = image.y();
   double z = alt;
   if (!DoTransform(impl_->handle.get(), kImageToGround, x, y, z)) {
     return false;
   }
-  out.lon = x;
-  out.lat = y;
-  out.alt = z;
+  out = GroundPoint(x, y, z);
   return true;
 }
 

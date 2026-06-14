@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Eigen/Core>
 #include <filesystem>
 #include <memory>
 #include <vector>
@@ -25,13 +26,11 @@ struct HeightmapEntry {
 std::vector<HeightmapEntry> ReadHeightmapList(const std::filesystem::path& json_path);
 void WriteHeightmapList(const std::filesystem::path& json_path, const std::vector<HeightmapEntry>& entries);
 
-// A fused 3D point: geographic coordinate (lon/lat in degrees, alt in metres)
-// plus the indices (into the input heightmap list) of the views that agreed on
-// it.
+// A fused 3D point: geographic position as an Eigen vector (x = lon, y = lat
+// [degrees], z = alt [metres]) plus the indices (into the input heightmap list)
+// of the views that agreed on it.
 struct FusedPoint {
-  double lon = 0.0;
-  double lat = 0.0;
-  double alt = 0.0;
+  Eigen::Vector3d position = Eigen::Vector3d::Zero();
   std::vector<int> visibility;
 };
 
@@ -44,6 +43,13 @@ struct HeightmapFusionOptions {
   // depth error, but terrain altitude is absolute (and may be near zero or
   // negative), so an absolute metre threshold is the robust choice.
   double max_height_error_m = 2.0;
+
+  // Maximum round-trip reprojection error (pixels). For each agreeing overlap,
+  // its back-projected 3D point is re-projected into the reference view; the
+  // pixel distance to the original seed must be <= this. Catches geometric
+  // drift between views that the height check alone misses. Mirrors COLMAP's
+  // max_reproj_error. Set <= 0 to disable the check.
+  double max_reproj_error_px = 2.0;
   // Minimum number of contributors (the reference plus the overlapping views
   // that agreed) required to emit a fused point. Mirrors min_num_pixels.
   int min_num_pixels = 2;

@@ -46,31 +46,31 @@ RpcInfo MakeAffineInfo() {
 TEST(RpcTransformer, GroundToImageDirection) {
   RpcTransformer t(MakeAffineInfo());
   ASSERT_TRUE(t.IsValid());
-  ImagePoint img{};
-  ASSERT_TRUE(t.GroundToImage(GroundPoint{.lon = 5.0, .lat = 7.0, .alt = 0.0}, img));
-  EXPECT_NEAR(img.col, 106.5, 1e-6);
-  EXPECT_NEAR(img.row, 208.5, 1e-6);
+  ImagePoint img = ImagePoint::Zero();
+  ASSERT_TRUE(t.GroundToImage(GroundPoint(5.0, 7.0, 0.0), img));
+  EXPECT_NEAR(img.x(), 106.5, 1e-6);
+  EXPECT_NEAR(img.y(), 208.5, 1e-6);
 }
 
 TEST(RpcTransformer, ImageToGroundRoundTrips) {
   RpcTransformer t(MakeAffineInfo());
   ASSERT_TRUE(t.IsValid());
-  GroundPoint g{};
-  ASSERT_TRUE(t.ImageToGround(ImagePoint{.col = 106.5, .row = 208.5}, 0.0, g));
-  EXPECT_NEAR(g.lon, 5.0, 1e-6);
-  EXPECT_NEAR(g.lat, 7.0, 1e-6);
+  GroundPoint g = GroundPoint::Zero();
+  ASSERT_TRUE(t.ImageToGround(ImagePoint(106.5, 208.5), 0.0, g));
+  EXPECT_NEAR(g.x(), 5.0, 1e-6);
+  EXPECT_NEAR(g.y(), 7.0, 1e-6);
 }
 
 TEST(RpcTransformer, RoundTripAtRealisticPoint) {
   RpcTransformer t(MakeAffineInfo());
   ASSERT_TRUE(t.IsValid());
-  const GroundPoint src{.lon = 116.4, .lat = 39.9, .alt = 50.0};
-  ImagePoint img{};
+  const GroundPoint src(116.4, 39.9, 50.0);
+  ImagePoint img = ImagePoint::Zero();
   ASSERT_TRUE(t.GroundToImage(src, img));
-  GroundPoint dst{};
+  GroundPoint dst = GroundPoint::Zero();
   ASSERT_TRUE(t.ImageToGround(img, 50.0, dst));
-  EXPECT_NEAR(dst.lon, src.lon, 1e-6);
-  EXPECT_NEAR(dst.lat, src.lat, 1e-6);
+  EXPECT_NEAR(dst.x(), src.x(), 1e-6);
+  EXPECT_NEAR(dst.y(), src.y(), 1e-6);
 }
 
 TEST(RpcTransformer, MoveSemantics) {
@@ -80,7 +80,7 @@ TEST(RpcTransformer, MoveSemantics) {
   EXPECT_FALSE(
       a.IsValid());  // NOLINT(bugprone-use-after-move,clang-analyzer-cplusplus.Move) moved-from is invalid by contract
   ASSERT_TRUE(b.IsValid());
-  GroundPoint g{};
-  ASSERT_TRUE(b.ImageToGround(ImagePoint{.col = 106.5, .row = 208.5}, 0.0, g));
-  EXPECT_NEAR(g.lon, 5.0, 1e-6);
+  GroundPoint g = GroundPoint::Zero();
+  ASSERT_TRUE(b.ImageToGround(ImagePoint(106.5, 208.5), 0.0, g));
+  EXPECT_NEAR(g.x(), 5.0, 1e-6);
 }

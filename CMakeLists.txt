@@ -46,8 +46,9 @@ include(Sanitizers)
 find_package(GDAL REQUIRED)
 find_package(OpenCV REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(Eigen3 CONFIG REQUIRED)
 
-message(STATUS "zrpc: GDAL ${GDAL_VERSION}, OpenCV ${OpenCV_VERSION}, nlohmann_json ${nlohmann_json_VERSION}")
+message(STATUS "zrpc: GDAL ${GDAL_VERSION}, OpenCV ${OpenCV_VERSION}, nlohmann_json ${nlohmann_json_VERSION}, Eigen3 ${Eigen3_VERSION}")
 
 # Wire clang-tidy into the compile step (opt-in via ZRPC_ENABLE_CLANG_TIDY or the
 # `tidy` preset). Must be called before targets are defined.
@@ -74,10 +75,11 @@ target_include_directories(zrpc
 # GDAL and OpenCV are implementation-only dependencies: the public zrpc headers
 # expose none of their types (PIMPL), so they link PRIVATE. GDAL's include dir
 # is added SYSTEM/PRIVATE so consumers of zrpc never see GDAL headers.
-# nlohmann_json is PUBLIC: include/zrpc/json.h is a public header that exposes
-# nlohmann::json, so consumers of that header must see the include path.
+# nlohmann_json and Eigen3 are PUBLIC: include/zrpc/json.h and include/zrpc/rpc.h
+# are public headers that expose nlohmann::json and Eigen::Vector{2,3}d, so
+# consumers must see those include paths. GDAL/OpenCV stay PRIVATE (PIMPL).
 target_link_libraries(zrpc
-  PUBLIC nlohmann_json::nlohmann_json
+  PUBLIC nlohmann_json::nlohmann_json Eigen3::Eigen
   PRIVATE GDAL::GDAL ${OpenCV_LIBS})
 
 get_target_property(_gdal_iface_inc GDAL::GDAL INTERFACE_INCLUDE_DIRECTORIES)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Eigen/Core>
 #include <array>
 #include <limits>
 #include <memory>
@@ -11,21 +12,15 @@ namespace zrpc {
 // Number of coefficients in a third-order RPC polynomial in three variables.
 inline constexpr int kRpcCoeffCount = 20;
 
-// Image-space point: column (sample/pixel) and line (row). Coordinates use
-// GDAL's pixel-center convention (pixel centers at 0.5), matching how GDAL
-// evaluates the RPC: a ground->image result carries a +0.5 offset and the
-// inverse subtracts it; the two cancel in any round trip.
-struct ImagePoint {
-  double col = 0.0;
-  double row = 0.0;
-};
+// Image-space point as an Eigen vector: x() = column (sample/pixel), y() = line
+// (row). Coordinates use GDAL's pixel-center convention (pixel centers at 0.5),
+// matching how GDAL evaluates the RPC: a ground->image result carries a +0.5
+// offset and the inverse subtracts it; the two cancel in any round trip.
+using ImagePoint = Eigen::Vector2d;
 
-// Ground-space point: longitude, latitude [degrees], altitude [metres].
-struct GroundPoint {
-  double lon = 0.0;
-  double lat = 0.0;
-  double alt = 0.0;
-};
+// Ground-space point as an Eigen vector: x() = longitude, y() = latitude
+// [degrees], z() = altitude [metres].
+using GroundPoint = Eigen::Vector3d;
 
 // Rational Polynomial Coefficient model parameters, mirroring the GeoTIFF RPC
 // specification (http://geotiff.maptools.org/rpc_prop.html) with zrpc naming.
